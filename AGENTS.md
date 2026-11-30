@@ -9,7 +9,6 @@
 - CLI: `uv run --script scripts/docmd --version`; convert with `uv run --script scripts/docmd <input> --stdout`.
 - Exit codes: `0` success, `1` CLI/runtime failure, `2` corrupt document, `3` encrypted without a valid password.
 - No lint, typecheck, or formatter config; pytest is the verification gate.
-- Task workflow: `~/.config/opencode/skills/implement/scripts/artifacts.sh next-task`. Mark `artifacts/tasks.md` only after its verify command passes.
 
 ## Packaging
 
@@ -39,8 +38,3 @@
 - Tests use subprocess CLI calls; `tests/test_verify.py` also imports `scripts/docmd` as a module.
 - OCR tests are offline but slow; use `--no-ocr` for tests that do not exercise OCR.
 - `skills/docmd/references/fixtures/sample.{docx,pptx,pdf}` share the stem `sample`; convert them into separate output roots or `sample.md` is overwritten.
-
-## References
-
-- `artifacts/requirements.md`, `artifacts/decisions.md`, and `artifacts/specs.md`: settled contracts.
-- `artifacts/tasks.md`: active task queue and per-task verify commands.
