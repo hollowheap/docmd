@@ -130,6 +130,16 @@ def build() -> None:
             )
 
     PACKAGED.parent.mkdir(parents=True, exist_ok=True)
+    src_pkg = ROOT / "src" / "docmd"
+    if src_pkg.is_dir():
+        lib_pkg = PACKAGED.parent / "lib" / "docmd"
+        lib_pkg.mkdir(parents=True, exist_ok=True)
+        src_files = {p.name: p for p in src_pkg.glob("*.py")}
+        for existing in list(lib_pkg.glob("*.py")):
+            if existing.name not in src_files:
+                existing.unlink()
+        for name, src_file in sorted(src_files.items()):
+            shutil.copyfile(src_file, lib_pkg / name)
     temp_target = PACKAGED.with_name(f".{PACKAGED.name}.tmp")
     shutil.copyfile(SOURCE, temp_target)
     temp_target.chmod(0o755)
