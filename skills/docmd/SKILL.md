@@ -33,8 +33,10 @@ Paths are relative to this skill directory.
 
 ```bash
 uv run --script scripts/docmd <input-path> [-o <out-path>] [--stdout]
-      [--no-images] [--no-ocr] [--no-sanitize] [--password <secret>]
-      [--verify] [-j <n>] [-q] [-v] [-h]
+      [--no-images] [--forms | --no-forms] [--no-ocr] [--no-sanitize]
+      [--page-markers] [--json] [--pandoc-json]
+      [--vlm-url <url>] [--vlm-model <model>]
+      [--password <secret>] [--verify] [-j <n>] [-q] [-v] [-h]
 ```
 
 - `--stdout` writes Markdown to standard output and inlines images as data URIs.
@@ -61,8 +63,10 @@ uv run --script scripts/docmd <input-path> [-o <out-path>] [--stdout]
 
 ## Consuming output
 
-- Read headings, tables, and speaker notes directly as Markdown.
+- Read headings, tables, annotations, form fields, and speaker notes directly as Markdown.
 - Use `--stdout` for piped workflows; images are inlined as data URIs.
+- Use `--json` for structured metadata or `--pandoc-json` for a Pandoc-compatible AST.
+- **Agent visual fallback (no VLM setup required):** When `--vlm-url` is not configured, `docmd` crops complex `figure`, `equation`, unrecovered `table`, and low-confidence OCR `page` regions into `<name>.assets/` and marks them with `<!-- docmd:visual-inspect kind="..." page=... -->`. If you are a multimodal agent, inspect those referenced image files directly with your vision capability to read charts, verify LaTeX equations, or transcribe complex tables.
 - Use `--verify` before downstream processing to catch broken tables, fences,
   or asset links.
 
