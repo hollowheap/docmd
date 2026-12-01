@@ -72,3 +72,68 @@ def test_markdown_layout(tmp_path: Path) -> None:
         < result.stdout.index("---")
         < result.stdout.index("## Slide 2: Data")
     )
+
+
+def test_pptx_comments(tmp_path: Path) -> None:
+    import zipfile
+
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[1])
+    slide.shapes.title.text = "Review Slide"
+    slide.placeholders[1].text = "Content"
+    raw_path = tmp_path / "raw.pptx"
+    presentation.save(raw_path)
+
+    source = tmp_path / "comments.pptx"
+    authors_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:cmAuthorLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        '<p:cmAuthor id="0" name="Bob" initials="B" lastIdx="1" clrIdx="0"/>'
+        '</p:cmAuthorLst>'
+    )
+    comment_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<p:cmLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+        '<p:cm authorId="0" dt="2026-12-01T00:00:00.000" idx="1">'
+        '<p:pos x="0" y="0"/><p:text>Clarify chart axis</p:text>'
+        '</p:cm>'
+        '</p:cmLst>'
+    )
+    with zipfile.ZipFile(raw_path, "r") as zin, zipfile.ZipFile(source, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "[Content_Types].xml":
+                data = (
+                    data.decode("utf-8")
+                    .replace(
+                        "</Types>",
+                        '<Override PartName="/ppt/commentAuthors.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.commentAuthors+xml"/>'
+                        '<Override PartName="/ppt/comments/comment1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.comments+xml"/></Types>',
+                    )
+                    .encode("utf-8")
+                )
+            elif item.filename == "ppt/_rels/presentation.xml.rels":
+                data = (
+                    data.decode("utf-8")
+                    .replace(
+                        "</Relationships>",
+                        '<Relationship Id="rId98" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/commentAuthors" Target="commentAuthors.xml"/></Relationships>',
+                    )
+                    .encode("utf-8")
+                )
+            elif item.filename == "ppt/slides/_rels/slide1.xml.rels":
+                data = (
+                    data.decode("utf-8")
+                    .replace(
+                        "</Relationships>",
+                        '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments/comment1.xml"/></Relationships>',
+                    )
+                    .encode("utf-8")
+                )
+            zout.writestr(item, data)
+        zout.writestr("ppt/commentAuthors.xml", authors_xml.encode("utf-8"))
+        zout.writestr("ppt/comments/comment1.xml", comment_xml.encode("utf-8"))
+
+    result = run_docmd(str(source), "--stdout", "--no-ocr")
+    assert result.returncode == 0, result.stderr
+    assert "> *[Slide Comment - Bob]*: Clarify chart axis" in result.stdout

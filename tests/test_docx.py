@@ -115,3 +115,60 @@ def test_image_only_paragraph(tmp_path: Path) -> None:
     assert blocks[0] == "Before"
     assert len(blocks) == 2
     assert blocks[1].startswith("![](data:image/png;base64,")
+
+
+def test_docx_comments_and_deletions(tmp_path: Path) -> None:
+    import zipfile
+    from docx.oxml import parse_xml
+
+    document = Document()
+    para = document.add_paragraph("Kept text")
+    del_el = parse_xml(
+        '<w:del xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" w:id="1" w:author="Alice">'
+        '<w:r><w:delText>removed</w:delText></w:r></w:del>'
+    )
+    para._p.append(del_el)
+    ref_el = parse_xml(
+        '<w:r xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:commentReference w:id="7"/></w:r>'
+    )
+    para._p.append(ref_el)
+
+    raw_path = tmp_path / "raw_comments.docx"
+    document.save(raw_path)
+
+    source = tmp_path / "comments.docx"
+    comments_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:comment w:id="7" w:author="Alice">'
+        '<w:p><w:r><w:t>Review this section</w:t></w:r></w:p>'
+        '</w:comment>'
+        '</w:comments>'
+    )
+    with zipfile.ZipFile(raw_path, "r") as zin, zipfile.ZipFile(source, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "[Content_Types].xml":
+                text = data.decode("utf-8").replace(
+                    "</Types>",
+                    '<Override PartName="/word/comments.xml" '
+                    'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>',
+                )
+                data = text.encode("utf-8")
+            elif item.filename == "word/_rels/document.xml.rels":
+                text = data.decode("utf-8").replace(
+                    "</Relationships>",
+                    '<Relationship Id="rId99" '
+                    'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" '
+                    'Target="comments.xml"/></Relationships>',
+                )
+                data = text.encode("utf-8")
+            zout.writestr(item, data)
+        zout.writestr("word/comments.xml", comments_xml.encode("utf-8"))
+
+    result = run_docmd(str(source), "--stdout")
+    assert result.returncode == 0, result.stderr
+    assert "Kept text" in result.stdout
+    assert "~~removed~~" in result.stdout
+    assert "> *[Comment - Alice]*: Review this section" in result.stdout

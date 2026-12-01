@@ -405,3 +405,79 @@ def test_pdf_vector_figure_crop_and_vlm(tmp_path: Path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_pdf_math_recovery_visual_cues_and_single_render(tmp_path: Path) -> None:
+    docmd = load_docmd()
+    assert docmd.recover_math_text("∑ α ≤ β²") == r"\sum \alpha \le \beta ^2"
+
+    document = pymupdf.open()
+    page = document.new_page()
+    page.draw_rect(pymupdf.Rect(72, 72, 220, 140))
+    source = tmp_path / "eq_fig.pdf"
+    document.save(source)
+    document.close()
+
+    opened = docmd.open_pdf(source)
+    try:
+        entries = docmd.pdf_figure_blocks(
+            opened,
+            {
+                0: [
+                    {"bbox": (70.0, 70.0, 225.0, 145.0), "class": "equation", "score": 0.9},
+                    {"bbox": (70.0, 160.0, 225.0, 230.0), "class": "table", "score": 0.9},
+                ]
+            },
+        )
+    finally:
+        opened.close()
+
+    assert any("![Equation p.1 — inspect visually](data:image/png;base64," in b for _, b in entries)
+    assert any('<!-- docmd:visual-inspect kind="equation" page=1 -->' in b for _, b in entries)
+    assert any('<!-- docmd:visual-inspect kind="table" page=1 -->' in b for _, b in entries)
+
+    # Verify single-pass page render cache: 1 get_pixmap call per page even with OCR + layout.
+    class FakePage:
+        number = 0
+        rect = pymupdf.Rect(0, 0, 612, 792)
+        render_calls = 0
+
+        def get_links(self):
+            return []
+
+        def get_text(self, *args, **kwargs):
+            return {"blocks": []}
+
+        def get_image_info(self, *args, **kwargs):
+            return []
+
+        def get_pixmap(self, dpi=150, **kwargs):
+            self.render_calls += 1
+            pix = pymupdf.open().new_page().get_pixmap(dpi=72)
+            return pix
+
+    class FakeOcr:
+        dropped_blocks = 0
+
+        def ensure_loaded(self):
+            pass
+
+        def __call__(self, data):
+            return ([], None)
+
+        def layout(self, data):
+            class Res:
+                boxes = []
+                class_names = ()
+                scores = ()
+
+            return Res()
+
+    fake_page = FakePage()
+    docmd.extract_pdf_lines(
+        source,
+        use_ocr=True,
+        ocr_engine=FakeOcr(),
+        document=[fake_page],
+    )
+    assert fake_page.render_calls == 1
