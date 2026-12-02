@@ -28,6 +28,7 @@ from .config import (
     CorruptDocumentError,
     DATA_URI_RE,
     DocmdArgumentParser,
+    EXPORT_EXTENSIONS,
     EncryptedDocumentError,
     HTML_IMAGE_RE,
     IMAGE_EXTENSIONS,
@@ -38,7 +39,9 @@ from .config import (
     LIST_ITEM_RE,
     OcrConfig,
     OcrError,
+    READABLE_EXTENSIONS,
     REFERENCE_DEF_RE,
+    SOURCE_TEXT_EXTENSIONS,
     SUPPORTED_EXTENSIONS,
     TABLE_DELIMITER_CELL_RE,
     TABLE_ERROR,
@@ -48,6 +51,16 @@ from .config import (
     log_info,
     log_warning,
     set_quiet,
+)
+from .export import (
+    ast_to_html,
+    convert_xlsx,
+    export_csv_to_xlsx,
+    export_markdown_to_docx,
+    export_markdown_to_pdf,
+    export_markdown_to_pptx,
+    export_markdown_to_xlsx,
+    parse_css_rules,
 )
 from .ocr import (
     LayoutEngine,
