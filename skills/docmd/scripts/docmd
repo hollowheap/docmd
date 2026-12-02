@@ -10,6 +10,7 @@
 #     "opencv-python-headless==5.0.0.93",
 #     "msoffcrypto-tool==6.0.0",
 #     "rapid-layout==1.2.1",
+#     "openpyxl==3.1.5",
 # ]
 # [tool.uv]
 # override-dependencies = [

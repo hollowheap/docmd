@@ -13,13 +13,24 @@ from .config import (
     BudgetError,
     ConversionOptions,
     CorruptDocumentError,
+    EXPORT_EXTENSIONS,
     EncryptedDocumentError,
     OcrConfig,
     OcrError,
+    READABLE_EXTENSIONS,
+    SOURCE_TEXT_EXTENSIONS,
     SUPPORTED_EXTENSIONS,
     build_parser,
     log_warning,
     set_quiet,
+)
+from .export import (
+    convert_xlsx,
+    export_csv_to_xlsx,
+    export_markdown_to_docx,
+    export_markdown_to_pdf,
+    export_markdown_to_pptx,
+    export_markdown_to_xlsx,
 )
 from .ocr import OcrCache, OcrEngine, load_ocr_engine
 from .office import convert_docx, convert_pptx
@@ -27,6 +38,7 @@ from .pdf import convert_pdf
 from .verify import (
     _clear_generated_assets,
     build_json_payload,
+    markdown_table,
     normalize_typography,
     verify_markdown_counts,
     write_markdown,
@@ -50,13 +62,15 @@ def convert_document(
     metadata_out: dict[str, object] | None = None,
 ) -> str:
     suffix = source.suffix.lower()
-    if suffix not in SUPPORTED_EXTENSIONS:
+    if suffix not in READABLE_EXTENSIONS:
         raise ValueError(f"unsupported input format: {source.suffix}")
     try:
         if suffix == ".docx":
             return convert_docx(source, include_images, password)
         if suffix == ".pptx":
             return convert_pptx(source, include_images, password)
+        if suffix == ".xlsx":
+            return convert_xlsx(source, password)
         return convert_pdf(
             source,
             include_images,
@@ -343,6 +357,125 @@ def convert_directory(
         shutil.rmtree(stage_root, ignore_errors=True)
 
 
+def _export_source(source: Path, args, options: ConversionOptions) -> int:
+    import csv
+
+    src_ext = source.suffix.lower()
+    out = Path(args.out)
+    if options.to_format:
+        target_ext = f".{options.to_format}"
+    elif out.suffix:
+        target_ext = out.suffix.lower()
+    else:
+        target_ext = ".xlsx" if src_ext == ".csv" else ".docx"
+
+    valid_targets = EXPORT_EXTENSIONS | {".md"}
+    if target_ext not in valid_targets:
+        print(f"docmd: error: unsupported output format: {target_ext}", file=sys.stderr)
+        return 1
+
+    if options.stdout and target_ext != ".md":
+        print(
+            f"docmd: error: --stdout is not supported for {target_ext} output",
+            file=sys.stderr,
+        )
+        return 1
+
+    template_path: Path | None = None
+    if options.template:
+        template_path = Path(options.template)
+        if not template_path.is_file():
+            print(f"docmd: error: template not found: {template_path}", file=sys.stderr)
+            return 1
+
+    css_text: str | None = None
+    if options.css:
+        css_path = Path(options.css)
+        if not css_path.is_file():
+            print(f"docmd: error: stylesheet not found: {css_path}", file=sys.stderr)
+            return 1
+        try:
+            css_text = css_path.read_text(encoding="utf-8")
+        except OSError as exc:
+            print(f"docmd: error: cannot read stylesheet: {exc}", file=sys.stderr)
+            return 1
+
+    if not options.stdout:
+        if out.is_dir() or not out.suffix:
+            output = out / f"{source.stem}{target_ext}"
+        else:
+            output = out
+        try:
+            if output.resolve() == source.resolve():
+                print(
+                    f"docmd: error: output path is the input path: {output}",
+                    file=sys.stderr,
+                )
+                return 1
+        except OSError:
+            pass
+    else:
+        output = out
+
+    try:
+        if src_ext == ".csv" and target_ext == ".xlsx":
+            export_csv_to_xlsx(
+                source, output, css_text=css_text, template_path=template_path
+            )
+            return 0
+
+        if src_ext == ".csv":
+            with source.open("r", encoding="utf-8-sig", newline="") as handle:
+                rows = list(csv.reader(handle))
+            markdown = markdown_table(rows)
+            if markdown and not markdown.endswith("\n"):
+                markdown += "\n"
+        else:
+            markdown = source.read_text(encoding="utf-8")
+
+        if target_ext == ".md":
+            if options.stdout:
+                sys.stdout.reconfigure(encoding="utf-8")
+                sys.stdout.write(markdown)
+                return 0
+            write_markdown(markdown, output)
+            return 0
+        if target_ext == ".docx":
+            export_markdown_to_docx(
+                markdown,
+                output,
+                template_path=template_path,
+                css_text=css_text,
+                base_dir=source.parent,
+            )
+        elif target_ext == ".pptx":
+            export_markdown_to_pptx(
+                markdown,
+                output,
+                template_path=template_path,
+                css_text=css_text,
+                base_dir=source.parent,
+            )
+        elif target_ext == ".pdf":
+            export_markdown_to_pdf(
+                markdown,
+                output,
+                css_text=css_text,
+                base_dir=source.parent,
+            )
+        elif target_ext == ".xlsx":
+            export_markdown_to_xlsx(
+                markdown,
+                output,
+                css_text=css_text,
+                template_path=template_path,
+            )
+    except (OSError, ValueError) as exc:
+        print(f"docmd: error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main() -> int:
     args = build_parser().parse_args()
     set_quiet(args.quiet)
@@ -371,6 +504,9 @@ def main() -> int:
 
     if source.is_dir():
         return convert_directory(source, Path(args.out), options)
+
+    if source.suffix.lower() in SOURCE_TEXT_EXTENSIONS:
+        return _export_source(source, args, options)
 
     metadata: dict[str, object] | None = {} if options.json_output else None
     markdown, status = convert_source(source, options, metadata_out=metadata)

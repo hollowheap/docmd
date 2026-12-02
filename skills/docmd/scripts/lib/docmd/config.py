@@ -40,6 +40,9 @@ IMAGE_EXTENSIONS = {
 }
 IMAGE_TEXT_PREFIX = "> *[Image Text]*: "
 SUPPORTED_EXTENSIONS = {".docx", ".pptx", ".pdf"}
+READABLE_EXTENSIONS = SUPPORTED_EXTENSIONS | {".xlsx"}
+EXPORT_EXTENSIONS = {".docx", ".pptx", ".pdf", ".xlsx"}
+SOURCE_TEXT_EXTENSIONS = {".md", ".markdown", ".csv"}
 TABLE_DELIMITER_CELL_RE = re.compile(r"^:?-{3,}:?$")
 TABLE_ERROR = "table row column count does not match header"
 LINK_RE = re.compile(
@@ -177,6 +180,9 @@ class ConversionOptions:
         max_bytes: int | None = None,
         max_pages: int | None = None,
         max_image_pixels: int | None = None,
+        template: str | None = None,
+        css: str | None = None,
+        to_format: str | None = None,
     ) -> None:
         if jobs < 1:
             raise ValueError("jobs must be at least 1")
@@ -195,6 +201,9 @@ class ConversionOptions:
         self.vlm_url = vlm_url
         self.vlm_model = vlm_model
         self.vlm_api_key = vlm_api_key
+        self.template = template
+        self.css = css
+        self.to_format = to_format
         self.max_bytes = (
             max_bytes
             if max_bytes is not None
@@ -233,6 +242,9 @@ class ConversionOptions:
             vlm_url=vlm_url,
             vlm_model=vlm_model,
             vlm_api_key=vlm_api_key,
+            template=args.template,
+            css=args.css,
+            to_format=args.to,
         )
 
 
@@ -367,6 +379,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--vlm-model",
         metavar="MODEL",
         help="Model name for --vlm-url (default: DOCMD_VLM_MODEL or gpt-4o-mini).",
+    )
+    parser.add_argument(
+        "--template",
+        metavar="PATH",
+        help="Optional template file (.docx, .pptx, .xlsx) for export styling.",
+    )
+    parser.add_argument(
+        "--css",
+        "--style",
+        dest="css",
+        metavar="PATH",
+        help="Optional CSS stylesheet for PDF, XLSX, DOCX, or PPTX export.",
+    )
+    parser.add_argument(
+        "--to",
+        metavar="FORMAT",
+        choices=("docx", "pptx", "pdf", "xlsx", "md"),
+        help="Target output format when converting Markdown or CSV (docx, pptx, pdf, xlsx, md).",
     )
     parser.add_argument("--password", metavar="SECRET", help="Password for encrypted documents.")
     parser.add_argument("--verify", action="store_true", help="Verify generated Markdown.")
