@@ -35,11 +35,17 @@ Paths are relative to this skill directory.
 uv run --script scripts/docmd <input-path> [-o <out-path>] [--stdout]
       [--no-images] [--forms | --no-forms] [--no-ocr] [--no-sanitize]
       [--page-markers] [--json] [--pandoc-json]
+      [--template <path>] [--css <path>] [--to <fmt>]
       [--vlm-url <url>] [--vlm-model <model>]
       [--password <secret>] [--verify] [-j <n>] [-q] [-v] [-h]
 ```
 
 - `--stdout` writes Markdown to standard output and inlines images as data URIs.
+- Full-duplex export: pass a `.md` or `.csv` input with `-o out.{docx,pptx,pdf,xlsx}`
+  (or `--to <fmt>`) to generate Office/PDF files. PPTX splits slides on `---`
+  (or top-level headings); `> **Speaker Notes:**` populates slide notes.
+- `--template <path>` applies a `.docx`, `.pptx`, or `.xlsx` template;
+  `--css <path>` (`--style`) styles PDF, XLSX, DOCX, or PPTX output.
 - File mode writes `<name>.md` next to a sibling `<name>.assets/` directory.
 - Output normalizes smart quotes, dashes, ellipses, and invisible spaces; code
   and link destinations are preserved. `--no-sanitize` disables this pass.
